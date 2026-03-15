@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Power BI Student Dashboard</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind Config for Dark Mode -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        darkbg: '#0f172a', /* slate-900 */
+                        darkcard: '#1e293b', /* slate-800 */
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Segoe+UI:wght@300;400;600;700&display=swap');
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        
+        /* Animations */
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up {
+            animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            opacity: 0;
+        }
+        .delay-100 { animation-delay: 100ms; }
+        .delay-200 { animation-delay: 200ms; }
+        .delay-300 { animation-delay: 300ms; }
+        .delay-400 { animation-delay: 400ms; }
+        .delay-500 { animation-delay: 500ms; }
+
+        /* Component Styles */
+        .pbi-card {
+            border-radius: 4px; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+            border: 1px solid #e6e6e6;
+            transition: box-shadow 0.2s, transform 0.2s, background-color 0.3s, border-color 0.3s;
+        }
+        .dark .pbi-card { border-color: #334155; }
+        .pbi-card:hover {
+            box-shadow: 0 6px 12px rgba(0,0,0,0.12);
+            transform: translateY(-2px);
+        }
+        .dark .pbi-card:hover { box-shadow: 0 6px 12px rgba(0,0,0,0.4); }
+        
+        .kpi-value { font-size: 2.25rem; font-weight: 600; color: #333333; transition: color 0.3s; }
+        .dark .kpi-value { color: #f8fafc; }
+        .kpi-label { font-size: 0.85rem; color: #666666; text-transform: uppercase; letter-spacing: 0.05em; transition: color 0.3s; }
+        .dark .kpi-label { color: #94a3b8; }
+
+        /* Tab Styles */
+        .view-tab { transition: all 0.2s ease-in-out; }
+        .view-tab.active {
+            background-color: white;
+            color: #4f46e5; /* indigo-600 */
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            font-weight: 700;
+        }
+        .dark .view-tab.active {
+            background-color: #334155; /* slate-700 */
+            color: #818cf8; /* indigo-400 */
+            box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        .dark ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
+        .dark ::-webkit-scrollbar-thumb { background: #475569; }
+        ::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
+        .dark ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        #toast {
+            visibility: hidden; min-width: 250px; background-color: #333; color: #fff;
+            text-align: center; border-radius: 4px; padding: 16px; position: fixed;
+            z-index: 50; left: 50%; bottom: 30px; transform: translateX(-50%); opacity: 0;
+            transition: opacity 0.3s, visibility 0.3s; box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        #toast.show { visibility: visible; opacity: 1; }
+        
+        /* Form Input Styles */
+        .form-input {
+            width: 100%; padding: 0.5rem 0.75rem; border-radius: 0.375rem; border: 1px solid #d1d5db;
+            font-size: 0.875rem; transition: border-color 0.2s, box-shadow 0.2s, background-color 0.3s, color 0.3s;
+        }
+        .form-input:focus {
+            outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+        }
+        .form-label {
+            display: block; font-size: 0.75rem; font-weight: 600; color: #4b5563; margin-bottom: 0.25rem; text-transform: uppercase; transition: color 0.3s;
+        }
+        .dark .form-label { color: #cbd5e1; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-darkbg text-slate-800 dark:text-slate-200">
+
+    <!-- Top Navigation -->
+    <nav class="bg-gradient-to-r from-indigo-900 via-purple-800 to-violet-900 text-white p-3 flex justify-between items-center z-10 shadow-lg">
+        <div class="flex items-center gap-4">
+            <i class="fas fa-graduation-cap text-2xl text-pink-400"></i>
+            <div class="flex items-center gap-2">
+                <span class="font-bold text-lg tracking-wide">EduDash Pro</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-3 text-sm" id="nav-actions">
+            <!-- THEME TOGGLE -->
+            <button id="themeToggleBtn" onclick="toggleTheme()" class="hover:bg-white/20 px-3 py-1.5 rounded transition flex items-center bg-white/10 font-medium" title="Toggle Theme">
+                <i class="fas fa-moon" id="themeIcon"></i>
+            </button>
+            <button id="editBtn" class="hidden hover:bg-white/20 px-4 py-1.5 rounded transition flex items-center bg-white/10 font-medium"><i class="fas fa-edit mr-2"></i>Edit Data</button>
+        </div>
+    </nav>
+
+    <!-- DATA ENTRY FORM VIEW -->
+    <div id="form-view" class="flex-1 p-4 md:p-8 overflow-y-auto relative animate-fade-in-up">
+        <div class="max-w-6xl mx-auto space-y-6">
+            <div class="text-center mb-8">
+                <h2 class="text-3xl font-bold text-gray-800 dark:text-white">Student Data Entry</h2>
+                <p class="text-gray-500 dark:text-slate-400 mt-2">Enter student details and academic marks to generate a beautiful dashboard.</p>
+            </div>
+
+            <!-- Personal Info Card -->
+            <div class="pbi-card bg-white dark:bg-darkcard p-6 border-t-4 border-t-indigo-500">
+                <h3 class="text-lg font-bold text-indigo-900 dark:text-indigo-300 mb-4 border-b dark:border-slate-700 pb-2"><i class="fas fa-user-circle mr-2"></i>Personal Information</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div class="lg:col-span-1 flex flex-col justify-end">
+                        <label class="form-label">Profile Photo</label>
+                        <input type="file" id="inp-photo" accept="image/*" class="form-input dark:bg-slate-700 dark:text-white dark:border-slate-600 text-xs py-2 file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-slate-600 dark:file:text-white">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="form-label">Student Name</label>
+                        <input type="text" id="inp-name" class="form-input dark:bg-slate-700 dark:text-white dark:border-slate-600" placeholder="e.g. John Doe" value="VENNAPUSA DINESHKUMAR REDDY">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="form-label">Enrollment No.</label>
+                        <input type="text" id="inp-enroll" class="form-input dark:bg-slate-700 dark:text-white dark:border-slate-600" placeholder="e.g. 2506..." value="2506142000038">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="form-label">Program</label>
+                        <input type="text" id="inp-prog" class="form-input dark:bg-slate-700 dark:text-white dark:border-slate-600" placeholder="e.g. MBA" value="MASTER OF BUSINESS ADMINISTRATION">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="form-label">Semester</label>
+                        <input type="text" id="inp-sem" class="form-input dark:bg-slate-700 dark:text-white dark:border-slate-600" placeholder="e.g. SEM 1 | 2025-26" value="SEM 1 | 2025-26">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Marks Entry Card -->
+            <div class="pbi-card bg-white dark:bg-darkcard p-6 border-t-4 border-t-violet-500">
+                <div class="flex justify-between items-center mb-4 border-b dark:border-slate-700 pb-2">
+                    <h3 class="text-lg font-bold text-violet-900 dark:text-violet-300"><i class="fas fa-book-open mr-2"></i>Academic Marks</h3>
+                    <button onclick="addSubjectRow()" class="px-3 py-1.5 bg-violet-100 text-violet-700 hover:bg-violet-200 dark:bg-violet-900 dark:text-violet-200 dark:hover:bg-violet-800 rounded text-sm font-semibold transition"><i class="fas fa-plus mr-1"></i>Add Subject</button>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left border-collapse min-w-[800px]">
+                        <thead class="text-xs text-gray-500 dark:text-slate-400 uppercase bg-gray-50 dark:bg-slate-800 border-y dark:border-slate-700">
+                            <tr>
+                                <th class="px-2 py-3 w-24">Code</th>
+                                <th class="px-2 py-3">Subject Title</th>
+                                <th class="px-2 py-3 w-20 text-center">Credits</th>
+                                <th class="px-2 py-3 w-24 text-center">Int Obt</th>
+                                <th class="px-2 py-3 w-24 text-center">Int Max</th>
+                                <th class="px-2 py-3 w-24 text-center">Ext Obt</th>
+                                <th class="px-2 py-3 w-24 text-center">Ext Max</th>
+                                <th class="px-2 py-3 w-12 text-center">Act</th>
+                            </tr>
+                        </thead>
+                        <tbody id="form-subjects-body" class="divide-y divide-gray-100 dark:divide-slate-700">
+                            <!-- Dynamic rows added here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Action Button -->
+            <div class="text-center pt-4">
+                <button onclick="generateDashboardFromForm()" class="px-8 py-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-lg shadow-lg shadow-indigo-500/30 text-lg font-bold transition transform hover:-translate-y-1"><i class="fas fa-magic mr-2"></i>Generate Dashboard</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DASHBOARD VIEW -->
+    <div id="dashboard-view" class="hidden flex-1 p-4 md:p-6 pb-20 overflow-y-auto relative">
+        
+        <!-- Filter Context & Title -->
+        <div class="flex flex-col md:flex-row justify-between items-start mb-6 gap-4 animate-fade-in-up w-full">
+            <div class="flex items-center gap-4 w-full md:w-auto">
+                <div>
+                    <h1 class="text-3xl font-bold text-slate-800 dark:text-white">Academic Overview</h1>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium" id="dash-student-info">NAME | ENROLLMENT | PROGRAM</p>
+                </div>
+            </div>
+            
+            <div class="flex flex-col md:flex-row items-start md:items-center gap-4 w-full md:w-auto justify-end">
+                <!-- VIEW TOGGLE TABS -->
+                <div class="flex bg-slate-200 dark:bg-slate-800 p-1 rounded-lg shadow-inner">
+                    <button class="view-tab active px-4 py-2 rounded-md text-sm font-semibold text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400" data-view="combined">
+                        <i class="fas fa-layer-group mr-1"></i> Combined
+                    </button>
+                    <button class="view-tab px-4 py-2 rounded-md text-sm font-semibold text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400" data-view="internal">
+                        <i class="fas fa-sign-in-alt mr-1"></i> Internal Only
+                    </button>
+                    <button class="view-tab px-4 py-2 rounded-md text-sm font-semibold text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400" data-view="external">
+                        <i class="fas fa-sign-out-alt mr-1"></i> External Only
+                    </button>
+                </div>
+                <!-- PHOTO DISPLAY -->
+                <img id="dash-photo" src="" alt="Student Photo" class="w-16 h-16 md:w-20 md:h-20 rounded-md object-cover shadow-md border-2 border-white dark:border-slate-700 shrink-0">
+            </div>
+        </div>
+
+        <!-- NEW KPI ROW (Marks Specific) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+            <!-- SGPA / CGPA & Credits -->
+            <div class="pbi-card bg-white dark:bg-darkcard p-5 border-t-4 border-t-indigo-500 animate-fade-in-up delay-100">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <div class="kpi-label">SGPA / CGPA</div>
+                        <div class="kpi-value mt-1 text-indigo-900 dark:text-indigo-100" id="kpi-sgpa">0.00</div>
+                    </div>
+                    <div class="text-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 p-2 rounded-lg">
+                        <i class="fas fa-graduation-cap text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 text-xs font-medium flex items-center justify-between" id="kpi-sgpa-sub">
+                    <span class="text-slate-500 dark:text-slate-400">Credits Earned:</span>
+                    <span class="text-indigo-600 dark:text-indigo-400 font-bold" id="kpi-credits-text">0 / 0</span>
+                </div>
+            </div>
+
+            <!-- Equivalent Percentage -->
+            <div class="pbi-card bg-white dark:bg-darkcard p-5 border-t-4 border-t-violet-500 animate-fade-in-up delay-150">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <div class="kpi-label">Equivalent %</div>
+                        <div class="kpi-value mt-1 text-violet-900 dark:text-violet-100"><span id="kpi-perc">0.0</span><span class="text-2xl text-violet-300 dark:text-violet-500">%</span></div>
+                    </div>
+                    <div class="text-violet-500 bg-violet-50 dark:bg-violet-900/30 p-2 rounded-lg">
+                        <i class="fas fa-percentage text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 text-xs text-slate-500 dark:text-slate-400 flex items-center">
+                    Formula: (CGPA - 0.5) * 10
+                </div>
+            </div>
+
+            <!-- Full/Combined Marks -->
+            <div class="pbi-card bg-white dark:bg-darkcard p-5 border-t-4 border-t-rose-500 animate-fade-in-up delay-200">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <div class="kpi-label">Full Marks</div>
+                        <div class="kpi-value mt-1 text-rose-900 dark:text-rose-100"><span id="kpi-marks-full">0</span><span class="text-lg text-rose-300 dark:text-rose-500 font-normal" id="kpi-max-full"> / 0</span></div>
+                    </div>
+                    <div class="text-rose-500 bg-rose-50 dark:bg-rose-900/30 p-2 rounded-lg">
+                        <i class="fas fa-chart-pie text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 w-full bg-slate-100 dark:bg-slate-700 rounded-full h-1.5 flex items-center relative group">
+                    <div class="bg-rose-500 h-1.5 rounded-full transition-all duration-1000 w-0" id="kpi-bar-full"></div>
+                    <span class="absolute right-0 -top-5 text-xs font-bold text-rose-600 dark:text-rose-400" id="kpi-perc-full">0%</span>
+                </div>
+            </div>
+
+            <!-- Internal Marks -->
+            <div class="pbi-card bg-white dark:bg-darkcard p-5 border-t-4 border-t-emerald-500 animate-fade-in-up delay-300">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <div class="kpi-label">Internal Marks</div>
+                        <div class="kpi-value mt-1 text-emerald-900 dark:text-emerald-100"><span id="kpi-marks-int">0</span><span class="text-lg text-emerald-300 dark:text-emerald-500 font-normal" id="kpi-max-int"> / 0</span></div>
+                    </div>
+                    <div class="text-emerald-500 bg-emerald-50 dark:bg-emerald-900/30 p-2 rounded-lg">
+                        <i class="fas fa-sign-in-alt text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 w-full bg-slate-100 dark:bg-slate-700 rounded-full h-1.5 relative">
+                    <div class="bg-emerald-500 h-1.5 rounded-full transition-all duration-1000 w-0" id="kpi-bar-int"></div>
+                    <span class="absolute right-0 -top-5 text-xs font-bold text-emerald-600 dark:text-emerald-400" id="kpi-perc-int">0%</span>
+                </div>
+            </div>
+
+            <!-- External Marks -->
+            <div class="pbi-card bg-white dark:bg-darkcard p-5 border-t-4 border-t-amber-500 animate-fade-in-up delay-400">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <div class="kpi-label">External Marks</div>
+                        <div class="kpi-value mt-1 text-amber-900 dark:text-amber-100"><span id="kpi-marks-ext">0</span><span class="text-lg text-amber-300 dark:text-amber-500 font-normal" id="kpi-max-ext"> / 0</span></div>
+                    </div>
+                    <div class="text-amber-500 bg-amber-50 dark:bg-amber-900/30 p-2 rounded-lg">
+                        <i class="fas fa-sign-out-alt text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 w-full bg-slate-100 dark:bg-slate-700 rounded-full h-1.5 relative">
+                    <div class="bg-amber-500 h-1.5 rounded-full transition-all duration-1000 w-0" id="kpi-bar-ext"></div>
+                    <span class="absolute right-0 -top-5 text-xs font-bold text-amber-600 dark:text-amber-400" id="kpi-perc-ext">0%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- CHARTS SECTION: Separate Components -->
+        
+        <!-- Row 1: Combined & Donut -->
+        <div id="chart-row-combined" class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6 animate-fade-in-up delay-400">
+            <div class="pbi-card bg-white dark:bg-darkcard p-4 lg:col-span-2 flex flex-col h-[350px]">
+                <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4">Internal vs External Performance (Combined)</h3>
+                <div class="flex-1 relative w-full">
+                    <canvas id="combinedBarChart"></canvas>
+                </div>
+            </div>
+            <div class="pbi-card bg-white dark:bg-darkcard p-4 lg:col-span-1 flex flex-col h-[350px]">
+                <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4">Overall Grade Distribution</h3>
+                <div class="flex-1 relative w-full min-h-[200px]">
+                    <canvas id="donutChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 2: Split Internal & External -->
+        <div id="chart-row-split" class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6 animate-fade-in-up delay-500">
+            <!-- Internal Only Chart -->
+            <div id="card-internal-chart" class="pbi-card bg-white dark:bg-darkcard p-4 flex flex-col h-[350px] lg:col-span-1">
+                <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4">Internal Performance Breakdown</h3>
+                <div class="flex-1 relative w-full">
+                    <canvas id="internalBarChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- External Only Chart -->
+            <div id="card-external-chart" class="pbi-card bg-white dark:bg-darkcard p-4 flex flex-col h-[350px] lg:col-span-1">
+                <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4">External Performance Breakdown</h3>
+                <div class="flex-1 relative w-full">
+                    <canvas id="externalBarChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Matrix / Table Row -->
+        <div class="pbi-card bg-white dark:bg-darkcard p-4 mb-6 animate-fade-in-up delay-500">
+            <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4">Detailed Subject Matrix</h3>
+            <div class="overflow-x-auto w-full" id="matrix-wrapper">
+                <table class="w-full text-sm text-left border-collapse min-w-[800px]">
+                    <thead class="text-xs text-slate-500 dark:text-slate-400 uppercase bg-slate-50 dark:bg-slate-800/50 border-y border-slate-200 dark:border-slate-700">
+                        <tr>
+                            <th class="px-4 py-3 font-semibold">Course Title</th>
+                            <th class="px-4 py-3 font-semibold text-center">Credits</th>
+                            <th class="px-4 py-3 font-semibold text-center col-int">Internal (Obt/Max)</th>
+                            <th class="px-4 py-3 font-semibold text-center col-ext">External (Obt/Max)</th>
+                            <th class="px-4 py-3 font-semibold text-center w-32 col-total">Full %</th>
+                            <th class="px-4 py-3 font-semibold text-center">Grade</th>
+                            <th class="px-4 py-3 font-semibold text-center">GP</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dash-tbody" class="divide-y divide-slate-100 dark:divide-slate-700">
+                        <!-- Filled by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast"></div>
+
+    <script>
+        // --- STATE / DATA ---
+        let studentInfo = {
+            name: "VENNAPUSA DINESHKUMAR REDDY",
+            enrollment: "2506142000038",
+            program: "MASTER OF BUSINESS ADMINISTRATION",
+            semester: "SEM 1 | 2025-26"
+        };
+        
+        // Default Placeholder SVG Image in Base64
+        let uploadedPhotoDataUrl = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzk0YTNiOCI+PHBhdGggZD0iTTEyIDEyYzIuMjEgMCA0LTEuNzkgNC00cy0xLjc5LTQtNC00LTQgMS43OS00IDQgMS43OSA0IDQgNHptMCAyYy0yLjY3IDAtOCAxLjM0LTggNHYyaDE2di0yYzAtMi42Ni01LjMzLTQtOC00eiIvPjwvc3ZnPg==';
+
+        let academicData = [
+            { code: '06200101', title: 'Management Information System', credits: 4, intObt: 26, intMax: 40, extObt: 35, extMax: 60 },
+            { code: '06200102', title: 'Principles of Management', credits: 4, intObt: 32, intMax: 40, extObt: 42, extMax: 60 },
+            { code: '06200103', title: 'Business Statistics', credits: 4, intObt: 20, intMax: 40, extObt: 32, extMax: 60 },
+            { code: '06200104', title: 'Accounting for Managers', credits: 4, intObt: 26, intMax: 40, extObt: 48, extMax: 60 },
+            { code: '06200105', title: 'Business Economics & Environment', credits: 4, intObt: 29, intMax: 40, extObt: 37, extMax: 60 },
+            { code: '06200107', title: 'Organizational Behavior', credits: 4, intObt: 30, intMax: 40, extObt: 43, extMax: 60 },
+            { code: '06200108', title: 'Employability Skills - 1', credits: 2, intObt: 0, intMax: 0, extObt: 82, extMax: 100 },
+            { code: '06200134', title: 'Applied Data Science with Python', credits: 2, intObt: 38, intMax: 40, extObt: 42, extMax: 60 }
+        ];
+
+        // --- THEME LOGIC ---
+        function toggleTheme() {
+            document.documentElement.classList.toggle('dark');
+            const isDark = document.documentElement.classList.contains('dark');
+            document.getElementById('themeIcon').className = isDark ? 'fas fa-sun text-yellow-300' : 'fas fa-moon text-white';
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            updateChartsTheme(isDark);
+        }
+
+        function updateChartsTheme(isDark) {
+            const textColor = isDark ? '#cbd5e1' : '#475569';
+            const gridColor = isDark ? '#334155' : '#f1f5f9';
+            
+            Chart.defaults.color = textColor;
+            Chart.defaults.plugins.tooltip.backgroundColor = isDark ? '#1e293b' : 'rgba(255, 255, 255, 0.95)';
+            Chart.defaults.plugins.tooltip.titleColor = isDark ? '#f8fafc' : '#1e293b';
+            Chart.defaults.plugins.tooltip.bodyColor = isDark ? '#cbd5e1' : '#475569';
+            Chart.defaults.plugins.tooltip.borderColor = isDark ? '#334155' : '#e2e8f0';
+
+            if(combinedChartInstance) { combinedChartInstance.options.scales.x.grid.color = gridColor; combinedChartInstance.options.scales.y.grid.color = gridColor; combinedChartInstance.update(); }
+            if(internalChartInstance) { internalChartInstance.options.scales.x.grid.color = gridColor; internalChartInstance.options.scales.y.grid.color = gridColor; internalChartInstance.update(); }
+            if(externalChartInstance) { externalChartInstance.options.scales.x.grid.color = gridColor; externalChartInstance.options.scales.y.grid.color = gridColor; externalChartInstance.update(); }
+            if(donutChartInstance) { donutChartInstance.options.plugins.legend.labels.color = textColor; donutChartInstance.update(); }
+        }
+
+        // --- UI FLOW LOGIC ---
+        function renderInitialForm() {
+            const tbody = document.getElementById('form-subjects-body');
+            tbody.innerHTML = '';
+            academicData.forEach((sub, index) => {
+                addSubjectRow(sub);
+            });
+        }
+
+        function addSubjectRow(data = { code: '', title: '', credits: 4, intObt: 0, intMax: 40, extObt: 0, extMax: 60 }) {
+            const tbody = document.getElementById('form-subjects-body');
+            const tr = document.createElement('tr');
+            tr.className = "subject-row-entry hover:bg-slate-50 dark:hover:bg-slate-800/80 transition";
+            tr.innerHTML = `
+                <td class="p-2"><input type="text" class="form-input code dark:bg-slate-700 dark:text-white dark:border-slate-600" value="${data.code}" placeholder="Code"></td>
+                <td class="p-2"><input type="text" class="form-input title dark:bg-slate-700 dark:text-white dark:border-slate-600" value="${data.title}" placeholder="Subject Title"></td>
+                <td class="p-2"><input type="number" class="form-input credits text-center dark:bg-slate-700 dark:text-white dark:border-slate-600" value="${data.credits}" min="1"></td>
+                <td class="p-2"><input type="number" class="form-input intObt text-center dark:bg-slate-700 dark:text-white dark:border-slate-600" value="${data.intObt}" min="0"></td>
+                <td class="p-2"><input type="number" class="form-input intMax text-center dark:bg-slate-700 dark:text-white dark:border-slate-600" value="${data.intMax}" min="0"></td>
+                <td class="p-2"><input type="number" class="form-input extObt text-center dark:bg-slate-700 dark:text-white dark:border-slate-600" value="${data.extObt}" min="0"></td>
+                <td class="p-2"><input type="number" class="form-input extMax text-center dark:bg-slate-700 dark:text-white dark:border-slate-600" value="${data.extMax}" min="0"></td>
+                <td class="p-2 text-center">
+                    <button onclick="this.closest('tr').remove()" class="text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:hover:bg-red-900/50 p-1.5 rounded transition" title="Remove Subject">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        }
+
+        function generateDashboardFromForm() {
+            // 1. Gather Personal Info
+            studentInfo.name = document.getElementById('inp-name').value || 'Unknown Student';
+            studentInfo.enrollment = document.getElementById('inp-enroll').value || 'N/A';
+            studentInfo.program = document.getElementById('inp-prog').value || 'N/A';
+            studentInfo.semester = document.getElementById('inp-sem').value || 'N/A';
+
+            // 2. Gather Academic Data
+            const rows = document.querySelectorAll('.subject-row-entry');
+            academicData = [];
+            rows.forEach(row => {
+                const title = row.querySelector('.title').value;
+                if(title.trim() === '') return; // Skip empty rows
+                academicData.push({
+                    code: row.querySelector('.code').value,
+                    title: title,
+                    credits: parseFloat(row.querySelector('.credits').value) || 0,
+                    intObt: parseFloat(row.querySelector('.intObt').value) || 0,
+                    intMax: parseFloat(row.querySelector('.intMax').value) || 0,
+                    extObt: parseFloat(row.querySelector('.extObt').value) || 0,
+                    extMax: parseFloat(row.querySelector('.extMax').value) || 0
+                });
+            });
+
+            if(academicData.length === 0) {
+                showToast("Please add at least one subject.");
+                return;
+            }
+
+            // 3. Set Photo
+            const dashPhoto = document.getElementById('dash-photo');
+            if (uploadedPhotoDataUrl) {
+                dashPhoto.src = uploadedPhotoDataUrl;
+                dashPhoto.classList.remove('hidden'); // Ensure it is visible
+            }
+
+            // 4. Switch View
+            document.getElementById('form-view').classList.add('hidden');
+            document.getElementById('dashboard-view').classList.remove('hidden');
+            document.getElementById('editBtn').classList.remove('hidden');
+
+            // 5. Render Dashboard
+            initializeDashboard();
+        }
+
+        // Setup Edit Button Toggle
+        document.getElementById('editBtn').addEventListener('click', () => {
+            document.getElementById('dashboard-view').classList.add('hidden');
+            document.getElementById('form-view').classList.remove('hidden');
+            document.getElementById('editBtn').classList.add('hidden');
+        });
+
+
+        // --- CALCULATION & GRADING LOGIC ---
+        function calculateGrade(obt, max) {
+            const perc = max > 0 ? (obt / max) * 100 : 0;
+            if (perc >= 90) return { grade: 'O', gp: 10, color: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700' };
+            if (perc >= 80) return { grade: 'A+', gp: 9, color: 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700' };
+            if (perc >= 70) return { grade: 'A', gp: 8, color: 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-700' };
+            if (perc >= 60) return { grade: 'B', gp: 7, color: 'bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-900/30 dark:text-violet-300 dark:border-violet-700' };
+            if (perc >= 50) return { grade: 'P', gp: 6, color: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700' };
+            return { grade: 'F', gp: 0, color: 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700', isFail: true };
+        }
+
+        function animateValue(id, start, end, duration, isFloat = false) {
+            const obj = document.getElementById(id);
+            if(!obj) return;
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                const easeProgress = progress * (2 - progress); // Ease out quad
+                const current = easeProgress * (end - start) + start;
+                obj.innerHTML = isFloat ? current.toFixed(2) : Math.floor(current);
+                if (progress < 1) window.requestAnimationFrame(step);
+            };
+            window.requestAnimationFrame(step);
+        }
+
+        // --- DASHBOARD RENDER LOGIC ---
+        let combinedChartInstance = null;
+        let internalChartInstance = null;
+        let externalChartInstance = null;
+        let donutChartInstance = null;
+
+        function initializeDashboard() {
+            let finalData = [];
+            
+            // Variables for different components
+            let globalTotalObt = 0; let globalTotalMax = 0;
+            let globalIntObt = 0; let globalIntMax = 0;
+            let globalExtObt = 0; let globalExtMax = 0;
+            
+            let totalCredits = 0;
+            let totalCreditPoints = 0;
+            let hasFailed = false;
+
+            academicData.forEach(row => {
+                const credits = row.credits || 0;
+                const intObt = row.intObt || 0; const intMax = row.intMax || 0;
+                const extObt = row.extObt || 0; const extMax = row.extMax || 0;
+                
+                const subjTotalObt = intObt + extObt;
+                const subjTotalMax = intMax + extMax;
+                const gradeInfo = calculateGrade(subjTotalObt, subjTotalMax);
+
+                if (gradeInfo.isFail) hasFailed = true;
+
+                globalIntObt += intObt; globalIntMax += intMax;
+                globalExtObt += extObt; globalExtMax += extMax;
+                globalTotalObt += subjTotalObt; globalTotalMax += subjTotalMax;
+                
+                totalCredits += credits;
+                totalCreditPoints += (credits * gradeInfo.gp);
+
+                finalData.push({
+                    code: row.code || 'N/A',
+                    title: row.title || 'Unnamed Subject',
+                    shortTitle: (row.title || 'Subj').split(' ').slice(0,2).join(' '),
+                    credits, intObt, intMax, extObt, extMax,
+                    totalObt: subjTotalObt, totalMax: subjTotalMax,
+                    perc: subjTotalMax > 0 ? (subjTotalObt/subjTotalMax)*100 : 0,
+                    grade: gradeInfo.grade, gp: gradeInfo.gp, colorClass: gradeInfo.color
+                });
+            });
+
+            const sgpa = totalCredits > 0 ? (totalCreditPoints / totalCredits) : 0;
+            let equivalentPerc = (sgpa - 0.5) * 10;
+            if(equivalentPerc < 0) equivalentPerc = 0;
+
+            // Populate Student Header
+            document.getElementById('dash-student-info').innerHTML = `<span class="font-bold text-slate-700 dark:text-slate-200">${studentInfo.name}</span> | ${studentInfo.enrollment} | ${studentInfo.program} - ${studentInfo.semester}`;
+
+            // Populate Max Boundaries
+            document.getElementById('kpi-max-full').innerText = ` / ${globalTotalMax}`;
+            document.getElementById('kpi-max-int').innerText = ` / ${globalIntMax}`;
+            document.getElementById('kpi-max-ext').innerText = ` / ${globalExtMax}`;
+            document.getElementById('kpi-credits-text').innerText = `${totalCredits} / ${totalCredits}`;
+
+            const sgpaSub = document.getElementById('kpi-sgpa-sub');
+            if(hasFailed) {
+                sgpaSub.innerHTML = `<i class="fas fa-exclamation-triangle mr-1"></i> Failed 1 or more subjects`;
+                sgpaSub.className = "mt-4 text-xs font-medium flex items-center text-rose-600 dark:text-rose-400";
+            } else {
+                sgpaSub.innerHTML = `<span class="text-slate-500 dark:text-slate-400">Credits Earned:</span><span class="text-indigo-600 dark:text-indigo-400 font-bold" id="kpi-credits-text">${totalCredits} / ${totalCredits}</span>`;
+            }
+
+            // Calculate Percentages
+            const percFull = globalTotalMax > 0 ? (globalTotalObt/globalTotalMax)*100 : 0;
+            const percInt = globalIntMax > 0 ? (globalIntObt/globalIntMax)*100 : 0;
+            const percExt = globalExtMax > 0 ? (globalExtObt/globalExtMax)*100 : 0;
+
+            setTimeout(() => {
+                // Animate Numbers
+                animateValue('kpi-sgpa', 0, sgpa, 1500, true);
+                animateValue('kpi-perc', 0, equivalentPerc, 1500, true);
+                animateValue('kpi-marks-full', 0, globalTotalObt, 1500, false);
+                animateValue('kpi-marks-int', 0, globalIntObt, 1500, false);
+                animateValue('kpi-marks-ext', 0, globalExtObt, 1500, false);
+
+                // Animate Progress Bars & Labels
+                document.getElementById('kpi-bar-full').style.width = `${percFull}%`;
+                document.getElementById('kpi-perc-full').innerText = `${percFull.toFixed(1)}%`;
+
+                document.getElementById('kpi-bar-int').style.width = `${percInt}%`;
+                document.getElementById('kpi-perc-int').innerText = `${percInt.toFixed(1)}%`;
+
+                document.getElementById('kpi-bar-ext').style.width = `${percExt}%`;
+                document.getElementById('kpi-perc-ext').innerText = `${percExt.toFixed(1)}%`;
+
+                // Render Table Data
+                const tbody = document.getElementById('dash-tbody');
+                tbody.innerHTML = '';
+                finalData.forEach(course => {
+                    const barWidth = `${course.perc}%`;
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-indigo-50/50 dark:hover:bg-slate-700/50 transition border-b border-slate-100 dark:border-slate-700';
+                    tr.innerHTML = `
+                        <td class="px-4 py-3">
+                            <div class="font-medium text-slate-800 dark:text-slate-200">${course.title}</div>
+                            <div class="text-xs text-slate-400 dark:text-slate-500 font-mono">${course.code}</div>
+                        </td>
+                        <td class="px-4 py-3 text-center font-bold text-slate-700 dark:text-slate-300">${course.credits}</td>
+                        
+                        <td class="px-4 py-3 text-center text-slate-600 dark:text-slate-400 col-int">
+                            <div class="font-semibold text-emerald-600 dark:text-emerald-400">${course.intMax > 0 ? course.intObt : '-'} <span class="text-xs text-slate-400 font-normal">${course.intMax > 0 ? '/ '+course.intMax : ''}</span></div>
+                        </td>
+                        
+                        <td class="px-4 py-3 text-center text-slate-600 dark:text-slate-400 col-ext">
+                            <div class="font-semibold text-amber-600 dark:text-amber-400">${course.extMax > 0 ? course.extObt : '-'} <span class="text-xs text-slate-400 font-normal">${course.extMax > 0 ? '/ '+course.extMax : ''}</span></div>
+                        </td>
+                        
+                        <td class="px-4 py-3 align-middle col-total">
+                            <div class="flex items-center gap-2">
+                                <span class="w-8 text-right font-medium text-xs text-slate-600 dark:text-slate-400">${course.perc.toFixed(0)}%</span>
+                                <div class="flex-1 h-2 bg-slate-200 dark:bg-slate-700 rounded overflow-hidden">
+                                    <div class="h-full bg-rose-500 transition-all duration-1000 ease-out w-0 animated-bar" data-width="${barWidth}"></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 text-center">
+                            <span class="px-2 py-1 rounded text-xs font-bold border ${course.colorClass}">${course.grade}</span>
+                        </td>
+                        <td class="px-4 py-3 text-center font-bold text-slate-800 dark:text-slate-200">${course.gp.toFixed(1)}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+                
+                setTimeout(() => {
+                    document.querySelectorAll('.animated-bar').forEach(bar => {
+                        bar.style.width = bar.getAttribute('data-width');
+                    });
+                }, 100);
+
+                // --- Chart Colors (Attractive & Modern) ---
+                const colorInternal = '#10b981'; // Emerald 500
+                const colorExternal = '#f59e0b'; // Amber 500
+
+                // --- Destroy old charts if they exist ---
+                if(combinedChartInstance) combinedChartInstance.destroy();
+                if(internalChartInstance) internalChartInstance.destroy();
+                if(externalChartInstance) externalChartInstance.destroy();
+                if(donutChartInstance) donutChartInstance.destroy();
+
+                const shortTitles = finalData.map(d => d.shortTitle);
+                
+                // 1. Combined Chart
+                combinedChartInstance = new Chart(document.getElementById('combinedBarChart').getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: shortTitles,
+                        datasets: [
+                            { label: 'Internal Marks', data: finalData.map(d=>d.intObt), backgroundColor: colorInternal, stack: 'Stack 0', borderRadius: 2 },
+                            { label: 'External Marks', data: finalData.map(d=>d.extObt), backgroundColor: colorExternal, stack: 'Stack 0', borderRadius: 2 }
+                        ]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        animation: { duration: 1500, easing: 'easeOutQuart' },
+                        scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#f1f5f9' } } },
+                        plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 12, usePointStyle: true } } }
+                    }
+                });
+
+                // 2. Internal Chart
+                internalChartInstance = new Chart(document.getElementById('internalBarChart').getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: shortTitles,
+                        datasets: [
+                            { label: 'Internal Marks', data: finalData.map(d=>d.intObt), backgroundColor: colorInternal, borderRadius: 4 }
+                        ]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        animation: { duration: 1500, easing: 'easeOutQuart' },
+                        scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#f1f5f9' } } },
+                        plugins: { legend: { display: false } }
+                    }
+                });
+
+                // 3. External Chart
+                externalChartInstance = new Chart(document.getElementById('externalBarChart').getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: shortTitles,
+                        datasets: [
+                            { label: 'External Marks', data: finalData.map(d=>d.extObt), backgroundColor: colorExternal, borderRadius: 4 }
+                        ]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        animation: { duration: 1500, easing: 'easeOutQuart' },
+                        scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#f1f5f9' } } },
+                        plugins: { legend: { display: false } }
+                    }
+                });
+
+                // 4. Doughnut Chart
+                const gradeCounts = {};
+                finalData.forEach(d => { gradeCounts[d.grade] = (gradeCounts[d.grade] || 0) + 1; });
+                const gradeColors = { 'O': '#10b981', 'A+': '#3b82f6', 'A': '#6366f1', 'B': '#8b5cf6', 'P': '#f59e0b', 'F': '#e11d48' };
+                
+                donutChartInstance = new Chart(document.getElementById('donutChart').getContext('2d'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: Object.keys(gradeCounts),
+                        datasets: [{
+                            data: Object.values(gradeCounts),
+                            backgroundColor: Object.keys(gradeCounts).map(k => gradeColors[k] || '#94a3b8'),
+                            borderWidth: 2, borderColor: 'transparent'
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, cutout: '70%',
+                        animation: { animateScale: true, animateRotate: true, duration: 1500, easing: 'easeOutQuart' },
+                        layout: { padding: { bottom: 10 } },
+                        plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, usePointStyle: true, padding: 15 } } }
+                    }
+                });
+                
+                // Initialize theme for newly rendered charts
+                updateChartsTheme(document.documentElement.classList.contains('dark'));
+
+            }, 50);
+            
+            setupTabListeners();
+        }
+
+        // --- TAB VIEW LOGIC ---
+        function setupTabListeners() {
+            const tabs = document.querySelectorAll('.view-tab');
+            tabs.forEach(tab => {
+                tab.addEventListener('click', (e) => {
+                    tabs.forEach(t => t.classList.remove('active'));
+                    const currentBtn = e.currentTarget;
+                    currentBtn.classList.add('active');
+                    
+                    const viewMode = currentBtn.getAttribute('data-view');
+                    switchDashboardView(viewMode);
+                });
+            });
+        }
+
+        function switchDashboardView(mode) {
+            const intCols = document.querySelectorAll('.col-int');
+            const extCols = document.querySelectorAll('.col-ext');
+            const totalCols = document.querySelectorAll('.col-total');
+            
+            const rowCombined = document.getElementById('chart-row-combined');
+            const rowSplit = document.getElementById('chart-row-split');
+            const cardInt = document.getElementById('card-internal-chart');
+            const cardExt = document.getElementById('card-external-chart');
+            
+            const pbiCardClasses = "pbi-card bg-white dark:bg-darkcard p-4 flex flex-col h-[350px]";
+
+            if (mode === 'combined') {
+                intCols.forEach(el => el.style.display = '');
+                extCols.forEach(el => el.style.display = '');
+                totalCols.forEach(el => el.style.display = '');
+                rowCombined.style.display = '';
+                rowSplit.style.display = '';
+                cardInt.style.display = '';
+                cardExt.style.display = '';
+                cardInt.className = pbiCardClasses + " lg:col-span-1";
+                cardExt.className = pbiCardClasses + " lg:col-span-1";
+            } 
+            else if (mode === 'internal') {
+                intCols.forEach(el => el.style.display = '');
+                extCols.forEach(el => el.style.display = 'none');
+                totalCols.forEach(el => el.style.display = 'none');
+                rowCombined.style.display = 'none';
+                rowSplit.style.display = '';
+                cardInt.style.display = '';
+                cardExt.style.display = 'none';
+                cardInt.className = pbiCardClasses + " lg:col-span-2";
+            } 
+            else if (mode === 'external') {
+                intCols.forEach(el => el.style.display = 'none');
+                extCols.forEach(el => el.style.display = '');
+                totalCols.forEach(el => el.style.display = 'none');
+                rowCombined.style.display = 'none';
+                rowSplit.style.display = '';
+                cardInt.style.display = 'none';
+                cardExt.style.display = '';
+                cardExt.className = pbiCardClasses + " lg:col-span-2";
+            }
+        }
+
+        // Run immediately on load (Show Form initially instead of dashboard)
+        document.addEventListener('DOMContentLoaded', () => {
+            // Photo Upload Listener
+            document.getElementById('inp-photo').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(event) {
+                        uploadedPhotoDataUrl = event.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            // Initialize Theme from LocalStorage or System Preferences
+            if (localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('themeIcon').className = 'fas fa-sun text-yellow-300';
+            }
+            
+            renderInitialForm();
+        });
+
+        // --- UTILS ---
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message; toast.className = "show";
+            setTimeout(() => { toast.className = toast.className.replace("show", ""); }, 3000);
+        }
+
+    </script>
+</body>
+</html>
